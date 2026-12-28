@@ -1,14 +1,29 @@
+# Byte-compiled / Python caches
 *.pyc
 __pycache__/
+.pytest_cache/
+
+# Local virtual environments
 .venv/
 venv/
+env/
+ENV/
+
+# Local databases & backups
 *.db
 *.duckdb
+*.dump
+*.sql.gz
+
+# Logs & generated datasets
 logs/
 data/raw/
 data/processed/
 data/synthetic/
 data/external/
 
-# Environment variables
+# Environment variables & secrets
 .env
+.env.*
+!.env.example
+.streamlit/secrets.toml
