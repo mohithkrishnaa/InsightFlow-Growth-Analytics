@@ -6,6 +6,7 @@ and routes to the appropriate dashboard pages.
 
 import os
 import streamlit as st
+import config
 from src.components.sidebar import render_sidebar
 import src.pages.executive as executive
 import src.pages.funnel as funnel
@@ -25,7 +26,7 @@ def load_css(file_name: str) -> None:
         file_name (str): Relative path to the CSS file.
     """
     if os.path.exists(file_name):
-        with open(file_name, "r") as f:
+        with open(file_name, "r", encoding="utf-8") as f:
             st.markdown(f"<style>{f.read()}</style>", unsafe_allow_html=True)
 
 def render_mock_page(title: str) -> None:
@@ -38,17 +39,17 @@ def render_mock_page(title: str) -> None:
 def main() -> None:
     """Main routing and initial configuration wrapper."""
     # 1. Streamlit Config
-    # Uses assets/logo.png as page icon (favicon) and sets page title to InsightFlow
+    # Uses assets/logo.png as page icon (favicon) when present and sets page title to InsightFlow
+    page_icon = str(config.LOGO_FILE_PATH) if config.LOGO_FILE_PATH.exists() else config.APP_ICON
     st.set_page_config(
         page_title="InsightFlow",
-        page_icon="assets/logo.png",
+        page_icon=page_icon,
         layout="wide",
         initial_sidebar_state="collapsed"
     )
     
     # 2. Inject global styling
-    css_path = os.path.join("assets", "styles.css")
-    load_css(css_path)
+    load_css(str(config.CSS_FILE_PATH))
     
     # 3. Read query parameters for page routing and theme toggling
     query_params = st.query_params

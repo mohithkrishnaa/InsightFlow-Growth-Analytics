@@ -3,10 +3,15 @@ Funnel Analytics Dashboard Page.
 Renders lifecycle progression steps, drop-off rates, and step-wise conversion graphs.
 """
 
+import logging
+import pandas as pd
 import streamlit as st
 from src.components.cards import render_kpi_card
+from src.database.connection import format_db_error_message
 from src.services.analytics import AnalyticsService
 from src.components.charts import plot_conversion_funnel, plot_stage_conversion
+
+logger = logging.getLogger("InsightFlowDashboard")
 
 def render_page() -> None:
     """Renders the layout and elements of the Funnel Analytics dashboard page."""
@@ -27,11 +32,15 @@ def render_page() -> None:
         applications = service.get_total_applications()
         disbursed = service.get_total_disbursed()
     except Exception as e:
-        st.error(f"Error fetching live funnel metrics: {e}")
+        logger.error("Failed to fetch funnel metrics (%s).", type(e).__name__)
+        st.error(format_db_error_message(e))
         return
 
     # Extract overall metrics
-    overall_conv = float(overall_df["conversion_rate"].iloc[0]) if not overall_df.empty else 0.0
+    if not overall_df.empty and pd.notnull(overall_df["conversion_rate"].iloc[0]):
+        overall_conv = float(overall_df["conversion_rate"].iloc[0])
+    else:
+        overall_conv = 0.0
     overall_drop = 100.0 - overall_conv
 
     # 1. KPI Metric Cards row (4 Columns)

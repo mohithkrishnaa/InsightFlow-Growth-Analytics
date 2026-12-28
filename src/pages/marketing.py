@@ -3,10 +3,15 @@ Marketing Attribution Analytics Dashboard Page.
 Renders campaign performances, channels ROI metrics, and acquisition unit costs (CAC).
 """
 
+import logging
+import pandas as pd
 import streamlit as st
 from src.components.cards import render_kpi_card
+from src.database.connection import format_db_error_message
 from src.services.analytics import AnalyticsService
 from src.components.charts import plot_channel_roi, plot_spend_vs_revenue, plot_channel_cac
+
+logger = logging.getLogger("InsightFlowDashboard")
 
 def render_page() -> None:
     """Renders the layout and elements of the Marketing Attribution page."""
@@ -20,20 +25,26 @@ def render_page() -> None:
     
     try:
         kpi_df = service.get_marketing_kpis()
-        roi_df = service.get_roi_by_channel()
-        spend_rev_df = service.get_spend_vs_revenue()
-        cac_df = service.get_cac_by_channel()
+        channel_df = service.get_channel_summary()
         campaigns_df = service.get_campaign_performance()
     except Exception as e:
-        st.error(f"Error fetching live marketing attribution metrics: {e}")
+        logger.error("Failed to fetch marketing attribution metrics (%s).", type(e).__name__)
+        st.error(format_db_error_message(e))
         return
+
+    if not channel_df.empty:
+        roi_df = channel_df[["acquisition_channel", "roi_pct"]].sort_values("roi_pct", ascending=False)
+        spend_rev_df = channel_df[["acquisition_channel", "marketing_spend", "estimated_revenue"]]
+        cac_df = channel_df[["acquisition_channel", "marketing_spend", "acquired_customers", "customer_acquisition_cost"]].sort_values("customer_acquisition_cost", ascending=True)
+    else:
+        roi_df = spend_rev_df = cac_df = channel_df
 
     # Extract KPI card values
     if not kpi_df.empty:
-        total_campaigns = int(kpi_df["total_campaigns"].iloc[0])
-        total_spend = float(kpi_df["total_spend"].iloc[0])
-        overall_roi = float(kpi_df["overall_roi_pct"].iloc[0])
-        average_cac = float(kpi_df["average_cac"].iloc[0])
+        total_campaigns = int(kpi_df["total_campaigns"].iloc[0]) if pd.notnull(kpi_df["total_campaigns"].iloc[0]) else 0
+        total_spend = float(kpi_df["total_spend"].iloc[0]) if pd.notnull(kpi_df["total_spend"].iloc[0]) else 0.0
+        overall_roi = float(kpi_df["overall_roi_pct"].iloc[0]) if pd.notnull(kpi_df["overall_roi_pct"].iloc[0]) else 0.0
+        average_cac = float(kpi_df["average_cac"].iloc[0]) if pd.notnull(kpi_df["average_cac"].iloc[0]) else 0.0
     else:
         total_campaigns, total_spend, overall_roi, average_cac = 0, 0.0, 0.0, 0.0
 

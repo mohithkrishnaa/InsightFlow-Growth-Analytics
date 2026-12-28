@@ -3,10 +3,15 @@ Executive Overview Dashboard Page.
 Renders the master landing dashboard page recreating Reference 1 layout, proportions, and UI style.
 """
 
+import logging
 import streamlit as st
 import pandas as pd
+import config
 from src.components.cards import render_kpi_card
+from src.database.connection import format_db_error_message
 from src.services.analytics import AnalyticsService
+
+logger = logging.getLogger("InsightFlowDashboard")
 from src.components.charts import (
     plot_conversion_funnel,
     plot_user_trend,
@@ -93,22 +98,28 @@ def render_page() -> None:
         scale = 1.0
 
     try:
-        # Load scalar metrics
-        total_users = int(service.get_total_users() * scale)
-        marketing_events = int(service.get_total_marketing_events() * scale)
-        applications = int(service.get_total_applications() * scale)
-        loans_disbursed = int(service.get_total_disbursed() * scale)
-        approval_rate = service.get_approval_rate()
-        avg_loan_amount = service.get_average_loan_amount()
-        
-        # Load visual dataframes
+        # Load consolidated scalar KPIs in 1 query (instead of 6 round-trips)
+        exec_kpis = service.get_executive_kpis()
+        if not exec_kpis.empty:
+            row = exec_kpis.iloc[0]
+            total_users = int(int(row["total_users"]) * scale) if pd.notnull(row["total_users"]) else 0
+            marketing_events = int(int(row["marketing_events"]) * scale) if pd.notnull(row["marketing_events"]) else 0
+            applications = int(int(row["applications"]) * scale) if pd.notnull(row["applications"]) else 0
+            loans_disbursed = int(int(row["loans_disbursed"]) * scale) if pd.notnull(row["loans_disbursed"]) else 0
+            approval_rate = float(row["approval_rate"]) if pd.notnull(row["approval_rate"]) else 0.0
+            avg_loan_amount = float(row["avg_loan_amount"]) if pd.notnull(row["avg_loan_amount"]) else 0.0
+        else:
+            total_users = marketing_events = applications = loans_disbursed = 0
+            approval_rate = avg_loan_amount = 0.0
+
+        # Load visual dataframes (omitting unused get_roi_by_channel call)
         funnel_data = service.get_funnel_data()
-        roi_df = service.get_roi_by_channel()
         spend_rev_df = service.get_spend_vs_revenue()
         campaigns_df = service.get_campaign_performance()
         state_df = service.get_state_distribution()
     except Exception as e:
-        st.error(f"Error fetching live data from PostgreSQL database: {e}")
+        logger.error("Failed to fetch executive dashboard metrics (%s).", type(e).__name__)
+        st.error(format_db_error_message(e))
         return
 
     # Filter dataframes based on search query in top bar
@@ -451,8 +462,12 @@ def render_page() -> None:
         geo_cols = st.columns([1.1, 0.9])
         
         with geo_cols[0]:
-            # Render local generated India map
-            st.image("assets/india_map.png", use_container_width=True)
+            # Render local generated India map safely regardless of CWD
+            map_path = config.BASE_DIR / "assets" / "india_map.png"
+            if map_path.exists():
+                st.image(str(map_path), use_container_width=True)
+            else:
+                st.info("India geographic map asset unavailable.")
             
         with geo_cols[1]:
             # States table on the right

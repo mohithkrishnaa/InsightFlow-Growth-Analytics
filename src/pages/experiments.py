@@ -3,10 +3,14 @@ Experiment Analytics Dashboard Page.
 Renders A/B testing exposures, conversion lifts, z-scores significance, and launch recommendation panels.
 """
 
+import logging
 import streamlit as st
 import pandas as pd
 from src.components.cards import render_kpi_card
+from src.database.connection import format_db_error_message
 from src.services.analytics import AnalyticsService
+
+logger = logging.getLogger("InsightFlowDashboard")
 from src.components.charts import (
     plot_experiment_comparison,
     plot_experiment_lift,
@@ -25,22 +29,24 @@ def render_page() -> None:
     service = AnalyticsService()
     
     try:
-        kpi_df = service.get_experiment_kpis()
+        summary_df = service.get_experiment_summary()
         results_df = service.get_experiment_results()
-        lift_df = service.get_conversion_lift()
-        rev_lift_df = service.get_revenue_lift()
-        confidence_df = service.get_confidence_scores()
     except Exception as e:
-        st.error(f"Error fetching live experiment analytics metrics: {e}")
+        logger.error("Failed to fetch experiment analytics metrics (%s).", type(e).__name__)
+        st.error(format_db_error_message(e))
         return
 
-    # Extract KPI card values
-    if not kpi_df.empty:
-        active_experiments = int(kpi_df["total_experiments"].iloc[0])
-        winning_variants = int(kpi_df["winning_variants"].iloc[0])
-        avg_lift = float(kpi_df["avg_lift_pct"].iloc[0]) if pd.notnull(kpi_df["avg_lift_pct"].iloc[0]) else 0.0
-        total_revenue_lift = float(kpi_df["total_revenue_lift"].iloc[0]) if pd.notnull(kpi_df["total_revenue_lift"].iloc[0]) else 0.0
+    if not summary_df.empty:
+        lift_df = summary_df[["experiment_name", "lift_pct"]].sort_values("lift_pct", ascending=False)
+        rev_lift_df = summary_df[["experiment_name", "incremental_revenue"]].sort_values("incremental_revenue", ascending=False)
+        confidence_df = summary_df[["experiment_name", "z_score", "abs_z_score", "significance_status", "recommendation"]].sort_values("abs_z_score", ascending=False)
+
+        active_experiments = int(summary_df["experiment_name"].nunique())
+        winning_variants = int((summary_df["recommendation"] == "Ship").sum())
+        avg_lift = float(summary_df["lift_pct"].mean()) if pd.notnull(summary_df["lift_pct"].mean()) else 0.0
+        total_revenue_lift = float(summary_df["incremental_revenue"].sum()) if pd.notnull(summary_df["incremental_revenue"].sum()) else 0.0
     else:
+        lift_df = rev_lift_df = confidence_df = summary_df
         active_experiments, winning_variants, avg_lift, total_revenue_lift = 0, 0, 0.0, 0.0
 
     # 1. KPI Metric Cards row (4 Columns)

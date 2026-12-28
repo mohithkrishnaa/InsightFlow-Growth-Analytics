@@ -3,11 +3,15 @@ Customer Portfolio and Risk Analytics Dashboard Page.
 Renders demographic breakdowns, credit rating distributions, and geo/device usage.
 """
 
+import logging
 import streamlit as st
 import pandas as pd
 from src.components.cards import render_kpi_card
+from src.database.connection import format_db_error_message
 from src.services.analytics import AnalyticsService
-from src.components.charts import plot_histogram, plot_pie, plot_bar_vertical, plot_bar_horizontal
+from src.components.charts import plot_binned_histogram, plot_pie, plot_bar_vertical, plot_bar_horizontal
+
+logger = logging.getLogger("InsightFlowDashboard")
 
 def render_page() -> None:
     """Renders the layout and elements of the Customer Analytics dashboard page."""
@@ -21,14 +25,15 @@ def render_page() -> None:
     
     try:
         kpi_df = service.get_customer_kpis()
-        cibil_df = service.get_cibil_distribution()
-        income_df = service.get_income_distribution()
+        cibil_df = service.get_cibil_histogram(nbins=20)
+        income_df = service.get_income_histogram(nbins=25)
         state_df = service.get_state_distribution()
         occupation_df = service.get_occupation_distribution()
         device_df = service.get_device_distribution()
-        age_df = service.get_age_distribution()
+        age_df = service.get_age_histogram(nbins=15)
     except Exception as e:
-        st.error(f"Error fetching live customer portfolio metrics: {e}")
+        logger.error("Failed to fetch customer portfolio metrics (%s).", type(e).__name__)
+        st.error(format_db_error_message(e))
         return
 
     # Extract KPI card values
@@ -72,11 +77,11 @@ def render_page() -> None:
     # 2. Render Plotly Charts (2 Column Grids)
     row1_left, row1_right = st.columns(2)
     with row1_left:
-        cibil_fig = plot_histogram(cibil_df, "cibil_score", "CIBIL Score Distribution", "CIBIL Score", nbins=20)
+        cibil_fig = plot_binned_histogram(cibil_df, "CIBIL Score Distribution", "CIBIL Score")
         st.plotly_chart(cibil_fig, use_container_width=True)
         
     with row1_right:
-        income_fig = plot_histogram(income_df, "monthly_income", "Monthly Income Distribution", "Income (INR)", nbins=25)
+        income_fig = plot_binned_histogram(income_df, "Monthly Income Distribution", "Income (INR)")
         st.plotly_chart(income_fig, use_container_width=True)
         
     st.markdown("---")
@@ -98,7 +103,7 @@ def render_page() -> None:
         st.plotly_chart(dev_fig, use_container_width=True)
         
     with row3_right:
-        age_fig = plot_histogram(age_df, "age", "User Age Distribution", "Age", nbins=15)
+        age_fig = plot_binned_histogram(age_df, "User Age Distribution", "Age")
         st.plotly_chart(age_fig, use_container_width=True)
         
     st.markdown("---")

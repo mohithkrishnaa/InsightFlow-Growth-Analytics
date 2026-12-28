@@ -1,0 +1,7 @@
+# Development, testing, and synthetic data generation dependencies
+-r requirements.txt
+
+pytest>=9.0.0,<10.0.0
+pydantic>=2.10.0,<3.0.0
+PyYAML>=6.0.0,<7.0.0
+Faker>=40.0.0,<41.0.0

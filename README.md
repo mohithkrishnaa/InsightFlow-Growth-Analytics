@@ -13,9 +13,7 @@ Transform customer interactions into actionable business intelligence through ex
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-Database-336791?style=for-the-badge&logo=postgresql)
 ![Plotly](https://img.shields.io/badge/Plotly-Interactive%20Charts-3F4F75?style=for-the-badge&logo=plotly)
 ![SQL](https://img.shields.io/badge/SQL-Analytics-green?style=for-the-badge)
-![Pytest](https://img.shields.io/badge/Tested-71%20Tests-success?style=for-the-badge)
-
-</div>
+![Pytest](https://img.shields.io/badge/Tested-118%20Tests-success?style=for-the-badge)
 
 ---
 
@@ -123,8 +121,6 @@ Instead of relying on disconnected reports, InsightFlow consolidates these insig
 
 # Architecture
 
-![](docs/screenshots/architecture.png)
-
 ```
                     Synthetic Data
                           │
@@ -167,28 +163,41 @@ Instead of relying on disconnected reports, InsightFlow consolidates these insig
 ```
 InsightFlow/
 
+├── .streamlit/
+│   └── config.toml
 ├── assets/
 │   ├── logo.png
 │   ├── india_map.png
 │   └── styles.css
-│
+├── docs/
+│   ├── FINAL_QA_REPORT.md
+│   ├── NEON_DATABASE_SETUP.md
+│   ├── PERFORMANCE_OPTIMIZATION.md
+│   └── STREAMLIT_DEPLOYMENT_READINESS.md
+├── scripts/
+│   └── seed_neon.py
 ├── sql/
+│   ├── schema.sql
+│   ├── indexes.sql
+│   ├── indexes_recommended.sql
 │   ├── attribution_queries.sql
+│   ├── customer_queries.sql
+│   ├── experiment_queries.sql
 │   └── funnel_queries.sql
-│
 ├── src/
 │   ├── components/
 │   ├── database/
+│   ├── data_generation/
 │   ├── pages/
 │   ├── queries/
 │   ├── services/
 │   └── utils/
-│
 ├── tests/
-│
+├── .python-version
 ├── app.py
 ├── config.py
 ├── requirements.txt
+├── requirements-dev.txt
 └── README.md
 ```
 
@@ -200,19 +209,26 @@ InsightFlow/
 Clone the repository
 
 ```bash
-git clone https://github.com/mohithkrishnaa/InsightFlow.git
+git clone https://github.com/mohithkrishnaa/InsightFlow-Growth-Analytics.git
 ```
 
 Move into the project
 
 ```bash
-cd InsightFlow
+cd InsightFlow-Growth-Analytics
 ```
 
 Install dependencies
 
+- **`requirements.txt`** installs minimal **runtime** dependencies needed to run the Streamlit dashboard.
+- **`requirements-dev.txt`** includes `requirements.txt` plus **development, testing, and data-generation** dependencies (`pytest`, `pydantic`, `PyYAML`, `Faker`).
+
 ```bash
+# Runtime only (Streamlit app)
 pip install -r requirements.txt
+
+# Or full development & testing environment
+pip install -r requirements-dev.txt
 ```
 
 Create your environment file
@@ -221,7 +237,7 @@ Create your environment file
 cp .env.example .env
 ```
 
-Configure PostgreSQL credentials inside `.env`.
+Configure local PostgreSQL credentials inside `.env` (or configure `DATABASE_URL` for Neon PostgreSQL).
 
 Launch the application
 
@@ -229,17 +245,24 @@ Launch the application
 streamlit run app.py
 ```
 
+### Deployment & Engineering Documentation
+
+- [Neon Database Setup Guide](docs/NEON_DATABASE_SETUP.md)
+- [Streamlit Deployment Readiness Guide](docs/STREAMLIT_DEPLOYMENT_READINESS.md)
+- [Performance Optimization Report](docs/PERFORMANCE_OPTIMIZATION.md)
+- [Final Pre-Deployment QA Report](docs/FINAL_QA_REPORT.md)
+
 ---
 
 # Testing
 
-Run all tests
+Run all tests (requires `requirements-dev.txt`):
 
 ```bash
 pytest
 ```
 
-The project includes automated tests covering analytics logic and database connectivity.
+The project includes 118 automated tests covering analytics logic, database configuration, Neon seeding checks, synthetic data generation, and Streamlit dashboard rendering.
 
 ---
 
@@ -263,7 +286,7 @@ The project includes automated tests covering analytics logic and database conne
 - Real-time event streaming
 - User authentication
 - Role-based access control
-- Cloud deployment
+- Live cloud deployment (deployment preparation complete; Neon provisioning pending)
 - REST API
 - Scheduled reporting
 - Export to PDF and Excel

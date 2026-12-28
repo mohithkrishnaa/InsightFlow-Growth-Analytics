@@ -5,8 +5,16 @@ Verifies fetching live stats and executing read_sql using mocked engines.
 
 import pytest
 import pandas as pd
+import streamlit as st
 from unittest.mock import MagicMock, patch
+from sqlalchemy.sql.elements import TextClause
 from src.services.analytics import AnalyticsService
+from src.components.charts import (
+    plot_binned_histogram,
+    plot_conversion_funnel,
+    plot_experiment_lift,
+    plot_user_trend,
+)
 
 @pytest.fixture
 def mock_engine():
@@ -348,6 +356,152 @@ def test_get_confidence_scores(mock_engine):
         assert len(result) == 1
         assert result["recommendation"].iloc[0] == "Ship"
         mock_read.assert_called_once()
+
+
+def test_get_daily_user_trend_is_parameterized_and_inclusive(mock_engine):
+    """Verifies get_daily_user_trend uses SQLAlchemy bound params and inclusive end-date range."""
+    mock_df = pd.DataFrame({
+        "date": ["2026-06-24", "2026-06-30"],
+        "users": [120, 145],
+        "app_opens": [300, 340],
+    })
+    with patch("pandas.read_sql", return_value=mock_df) as mock_read:
+        st.cache_data.clear()
+        service = AnalyticsService()
+        result = service.get_daily_user_trend(start_date="2026-06-24", end_date="2026-06-30")
+
+        assert len(result) == 2
+        mock_read.assert_called_once()
+        args, kwargs = mock_read.call_args
+        assert isinstance(args[0], TextClause)
+        sql_text = str(args[0])
+        assert ":start_date" in sql_text
+        assert ":end_date" in sql_text
+        assert "INTERVAL '1 day'" in sql_text
+        assert kwargs["params"] == {"start_date": "2026-06-24", "end_date": "2026-06-30"}
+
+
+def test_get_daily_user_trend_rejects_sql_injection_string(mock_engine):
+    """Verifies invalid date / SQL injection strings fail parsing before reaching SQL."""
+    service = AnalyticsService()
+    with pytest.raises(Exception):
+        service.get_daily_user_trend(start_date="2026-06-24'; DROP TABLE users;--", end_date="2026-06-30")
+
+
+def test_consolidated_executive_channel_and_experiment_summaries(mock_engine):
+    """Verifies consolidated summary methods return expected columns with 1 query each."""
+    exec_df = pd.DataFrame({
+        "total_users": [100000],
+        "marketing_events": [300000],
+        "applications": [40000],
+        "loans_disbursed": [8000],
+        "approval_rate": [55.5],
+        "avg_loan_amount": [150000.0],
+    })
+    chan_df = pd.DataFrame({
+        "acquisition_channel": ["Google Ads", "Meta Ads"],
+        "marketing_spend": [100000.0, 80000.0],
+        "estimated_revenue": [250000.0, 160000.0],
+        "acquired_customers": [200, 150],
+        "roi_pct": [150.0, 100.0],
+        "customer_acquisition_cost": [500.0, 533.33],
+    })
+    exp_df = pd.DataFrame({
+        "experiment_name": ["KYC Flow"],
+        "z_score": [2.45],
+        "abs_z_score": [2.45],
+        "significance_status": ["Significant"],
+        "recommendation": ["Ship"],
+        "lift_pct": [12.5],
+        "incremental_revenue": [50000.0],
+    })
+
+    st.cache_data.clear()
+    service = AnalyticsService()
+
+    with patch("pandas.read_sql", return_value=exec_df) as m1:
+        res_exec = service.get_executive_kpis()
+        assert int(res_exec["total_users"].iloc[0]) == 100000
+        m1.assert_called_once()
+
+    with patch("pandas.read_sql", return_value=chan_df) as m2:
+        res_chan = service.get_channel_summary()
+        assert list(res_chan["acquisition_channel"]) == ["Google Ads", "Meta Ads"]
+        m2.assert_called_once()
+
+    with patch("pandas.read_sql", return_value=exp_df) as m3:
+        res_exp = service.get_experiment_summary()
+        assert res_exp["recommendation"].iloc[0] == "Ship"
+        m3.assert_called_once()
+
+
+def test_histogram_queries_are_parameterized_and_bounded(mock_engine):
+    """Verifies SQL-binned histogram methods pass nbins via bound params."""
+    bin_df = pd.DataFrame({
+        "bin_num": [1, 2],
+        "bin_start": [300.0, 330.0],
+        "bin_end": [330.0, 360.0],
+        "bin_midpoint": [315.0, 345.0],
+        "user_count": [120, 240],
+    })
+    st.cache_data.clear()
+    service = AnalyticsService()
+
+    for method, expected_nbins in [
+        (service.get_cibil_histogram, 20),
+        (service.get_income_histogram, 25),
+        (service.get_age_histogram, 15),
+    ]:
+        with patch("pandas.read_sql", return_value=bin_df) as mock_read:
+            out = method(nbins=expected_nbins)
+            assert len(out) == 2
+            args, kwargs = mock_read.call_args
+            assert isinstance(args[0], TextClause)
+            assert kwargs["params"] == {"nbins": expected_nbins}
+
+
+def test_cache_data_prevents_duplicate_sql_executions(mock_engine):
+    """Verifies repeated calls within TTL hit st.cache_data instead of re-querying DB."""
+    mock_df = pd.DataFrame({"state": ["Maharashtra"], "user_count": [18920]})
+    st.cache_data.clear()
+    service = AnalyticsService()
+
+    with patch("pandas.read_sql", return_value=mock_df) as mock_read:
+        first = service.get_state_distribution()
+        second = service.get_state_distribution()
+        assert first.equals(second)
+        mock_read.assert_called_once()
+
+
+def test_empty_datasets_render_gracefully_in_charts_and_service(mock_engine):
+    """Verifies empty SQL results and empty chart DataFrames do not crash."""
+    empty_df = pd.DataFrame()
+    st.cache_data.clear()
+    service = AnalyticsService()
+
+    with patch("pandas.read_sql", return_value=empty_df):
+        assert service.get_funnel_data().empty
+        assert service.get_channel_summary().empty
+        assert service.get_experiment_summary().empty
+
+    for fig in (
+        plot_binned_histogram(empty_df, "Empty Histogram", "Value"),
+        plot_conversion_funnel(empty_df),
+        plot_experiment_lift(empty_df),
+        plot_user_trend(empty_df),
+    ):
+        assert fig is not None
+        assert len(fig.layout.annotations) >= 1
+
+
+def test_database_failure_propagates_cleanly_from_service(mock_engine):
+    """Verifies database exceptions bubble cleanly so page layer can sanitize them."""
+    st.cache_data.clear()
+    service = AnalyticsService()
+    with patch("pandas.read_sql", side_effect=RuntimeError("DB timeout")):
+        with pytest.raises(RuntimeError, match="DB timeout"):
+            service.get_executive_kpis()
+
 
 
 
